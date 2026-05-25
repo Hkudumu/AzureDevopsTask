@@ -1,0 +1,32 @@
+{{- $persistence := default (dict) .Values.persistence -}}
+{{- $pvcEnabled := default false $persistence.enabled -}}
+{{- if and $pvcEnabled (not $persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "app.persistenceClaimName" . }}
+  namespace: {{ include "app.namespace" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+    {{- with $persistence.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with $persistence.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    {{- range default (list "ReadWriteOnce") $persistence.accessModes }}
+    - {{ . }}
+    {{- end }}
+  resources:
+    requests:
+      storage: {{ default "5Gi" $persistence.size }}
+  {{- if $persistence.storageClass }}
+  storageClassName: {{ $persistence.storageClass }}
+  {{- end }}
+  {{- if $persistence.volumeMode }}
+  volumeMode: {{ $persistence.volumeMode }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,12 @@
+variables:
+  helmVersion: 3.6.3
+  HELM_EXPERIMENTAL_OCI: 1
+  acrloginservername: "<ACR_LOGIN_SERVER_DEV>"        
+  ServiceConnection: "<ACR_SERVICE_CONNECTION_DEV>"   
+  aksServiceConnection: "<AKS_SERVICE_CONNECTION_DEV>"
+  k8sNamespace: ns-dev
+  AKSresourcegroup: "<AKS_RESOURCE_GROUP_DEV>"        
+  kubernetesCluster: "<AKS_CLUSTER_DEV>"              
+  KeyVaultName: "<KEY_VAULT_NAME_DEV>"                
+  kvazureServiceConnection: "<KV_SERVICE_CONNECTION_DEV>" 
+  registryName: "<ACR_REGISTRY_NAME_DEV>"           

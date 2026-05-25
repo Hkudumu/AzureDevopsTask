@@ -1,0 +1,32 @@
+namespaceOverride: ns-sit
+
+image:
+  repository: "<ACR_LOGIN_SERVER_SIT>/<YOUR_APP_NAME>-sit"
+  tag: ""   # injected at deploy time via --set image.tag
+
+replicaCount: 1
+
+resources:
+  requests:
+    cpu: "250m"
+    memory: "512Mi"
+  limits:
+    cpu: "500m"
+    memory: "2Gi"
+
+env:
+  extra:
+    - name: SPRING_PROFILES_ACTIVE
+      value: sit
+
+secret:
+  existingName: "<YOUR_APP_NAME>-sit-secrets"
+
+persistence:
+  size: 10Gi
+
+keyVault:
+  enabled: true
+  createSecretProviderClass: false
+  secretProviderClassName: "<SECRET_PROVIDER_CLASS_NAME>"   # e.g. app-kv-secret
+  mountPath: /mnt/secrets-store

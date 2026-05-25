@@ -1,0 +1,178 @@
+# ---------------------------------------------------------------
+# Default values — override per environment via values-<env>.yaml
+# ---------------------------------------------------------------
+
+replicaCount: 1
+
+namespaceOverride: ""
+deploymentNameOverride: ""
+
+image:
+  repository: myregistry.azurecr.io/my-app   # override per environment
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext: {}
+
+securityContext: {}
+
+# Environment variables injected into the container
+env:
+  jvm:
+    - name: JAVA_TOOL_OPTIONS
+      value: "-XX:InitialRAMPercentage=40.0 -XX:MaxRAMPercentage=80.0"
+  extra: []   # list of {name, value} or {name, valueFrom} entries
+  from: []    # list of configMapRef / secretRef entries
+
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: http
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: my-app.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources: {}
+# resources:
+#   requests:
+#     cpu: "250m"
+#     memory: "512Mi"
+#   limits:
+#     cpu: "500m"
+#     memory: "1Gi"
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+
+deploymentStrategy:
+  type: Recreate
+
+ports:
+  http:
+    containerPort: 8080
+    protocol: TCP
+
+probes:
+  liveness:
+    enabled: false
+    path: /actuator/health/liveness
+    port: http
+    initialDelaySeconds: 45
+    periodSeconds: 10
+    failureThreshold: 3
+    timeoutSeconds: 5
+  readiness:
+    enabled: false
+    path: /actuator/health/readiness
+    port: http
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    failureThreshold: 3
+    timeoutSeconds: 5
+  startup:
+    enabled: false
+    path: /actuator/health
+    port: http
+    initialDelaySeconds: 60
+    periodSeconds: 10
+    failureThreshold: 10
+    timeoutSeconds: 5
+
+# ConfigMap: add your application.properties key-value pairs below
+configMap:
+  create: true
+  nameOverride: ""
+  existingName: ""
+  applicationProperties:
+    server.port: 8080
+    # db.url: ${DB_URL}
+    # db.username: ${DB_USERNAME}
+
+# Secret: set create: true to let Helm manage secrets,
+#         or use existingName to reference a pre-existing secret
+secret:
+  create: false
+  nameOverride: ""
+  existingName: ""
+  data: {}
+  # data:
+  #   DB_USERNAME: ""
+  #   DB_PASSWORD: ""
+
+volumes: []
+volumeMounts: []
+
+persistence:
+  enabled: false
+  existingClaim: ""
+  storageClass: default
+  accessModes:
+    - ReadWriteOnce
+  size: 5Gi
+  volumeMode: ""
+  labels: {}
+  annotations: {}
+  mountPath: /var/app/data
+  subPath: ""
+  volumeName: ""
+  readOnly: false
+
+logging:
+  filePath: ""   # e.g. /var/app/logs
+
+# Azure Key Vault integration via CSI secrets-store driver
+keyVault:
+  enabled: false
+  createSecretProviderClass: true
+  secretProviderClassName: ""
+  tenantId: ""
+  keyVaultName: ""
+  cloudName: ""
+  usePodIdentity: false
+  useAzureWorkloadIdentity: false
+  userAssignedIdentityID: ""
+  clientId: ""
+  clientSecret: ""
+  podIdentitySelector: ""
+  mountPath: /mnt/secrets-store
+  filePermission: "0640"
+  parameters: {}
+  objects: []
+  # objects:
+  #   - objectName: MY-SECRET
+  #     objectType: secret
+  secretObjects:
+    enabled: false
+    secretName: ""
+    type: Opaque
+    labels: {}
+    annotations: {}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,17 @@
+trigger: none
+pr: none
+
+variables:
+  - template: pipeline/variables.yaml
+  - template: pipeline/cd-vars-dev.yaml
+  - template: pipeline/cd-vars-sit.yaml
+
+resources:
+  pipelines:
+    - pipeline: ci-pipeline
+      source: "Python-Agentic-AI"   # Replace with the CI pipeline name defined in Azure DevOps
+      trigger:
+        enabled: false
+
+stages:
+  - template: pipeline/stages.yaml

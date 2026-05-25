@@ -1,0 +1,43 @@
+stages:
+  # -----------------------------------------------------------
+  # DEV — triggers on dev branch
+  # -----------------------------------------------------------
+  - stage: dev
+    condition: or(
+      eq(variables['build.sourceBranch'], 'refs/heads/dev'),
+      eq(variables['Build.Reason'], 'Manual')
+      )
+    displayName: Deploy to DEV
+    jobs:
+      - deployment: deploy_dev
+        variables:
+          - template: cd-vars-dev.yaml
+        displayName: Helm deploy to AKS DEV
+        pool:
+          vmImage: ubuntu-latest
+        environment: dev-$(projectName)
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - template: cd-steps.yaml
+
+  # -----------------------------------------------------------
+  # SIT — auto-deploys after DEV succeeds
+  # -----------------------------------------------------------
+  - stage: sit
+    condition: succeeded('dev')
+    displayName: Deploy to SIT
+    jobs:
+      - deployment: deploy_sit
+        variables:
+          - template: cd-vars-sit.yaml
+        displayName: Helm deploy to AKS SIT
+        pool:
+          vmImage: ubuntu-latest
+        environment: sit-$(projectName)
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - template: cd-steps.yaml

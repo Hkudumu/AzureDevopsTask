@@ -1,0 +1,19 @@
+trigger:
+  branches:
+    include:
+      - dev
+      - sit
+
+pr:
+  branches:
+    include:
+      - dev
+
+pool:
+  vmImage: "ubuntu-latest"
+
+variables:
+  - template: pipeline/variables.yaml
+
+steps:
+  - template: pipeline/ci-steps.yaml

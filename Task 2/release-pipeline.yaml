@@ -1,0 +1,179 @@
+# ---------------------------------------------------------------
+# Release Branch Automation Pipeline
+#
+# Purpose : Creates a release branch in all configured repos by
+#           reading repos-config.yaml and calling the ADO REST API.
+#           Optionally creates a PR from the release branch to main
+#           in every repo after the branches are created.
+#
+# Trigger : Manual only — release creation is a deliberate action.
+#
+# Required pipeline variable (set in Azure DevOps UI or variable group):
+#   PIPELINE-PYTHON-PAT  — PAT with Code (Read & Write) scope
+#                          OR leave blank to use System.AccessToken
+# ---------------------------------------------------------------
+
+trigger: none
+pr: none
+
+parameters:
+  - name: releaseName
+    displayName: "Release branch name (e.g. release/2024.11.01)"
+    type: string
+    default: "release/YYYY.MM.DD"
+
+  - name: sourceBranch
+    displayName: "Source branch to cut from"
+    type: string
+    default: "dev"
+
+  - name: createPR
+    displayName: "Create PR from release → main in every repo?"
+    type: boolean
+    default: false
+
+  - name: dryRun
+    displayName: "Dry run — preview only, no changes made"
+    type: boolean
+    default: false
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  reposConfigPath: $(Build.SourcesDirectory)/repos-config.yaml
+  scriptsPath: $(Build.SourcesDirectory)/scripts
+
+stages:
+
+  # ---------------------------------------------------------------
+  # Stage 1 — Validate inputs and preview what will be created
+  # ---------------------------------------------------------------
+  - stage: validate
+    displayName: "Validate & Preview"
+    jobs:
+      - job: preview
+        displayName: "Show release plan"
+        steps:
+          - checkout: self
+
+          - task: Bash@3
+            displayName: "Print release plan"
+            inputs:
+              targetType: inline
+              script: |
+                echo "============================================"
+                echo "  RELEASE BRANCH CREATION PLAN"
+                echo "============================================"
+                echo "  Release branch : ${{ parameters.releaseName }}"
+                echo "  Source branch  : ${{ parameters.sourceBranch }}"
+                echo "  Create PRs     : ${{ parameters.createPR }}"
+                echo "  Dry run        : ${{ parameters.dryRun }}"
+                echo "============================================"
+
+          - task: PythonScript@0
+            displayName: "Validate repos-config.yaml"
+            inputs:
+              scriptSource: filePath
+              scriptPath: $(scriptsPath)/validate-config.py
+              arguments: >
+                --config $(reposConfigPath)
+                --release "${{ parameters.releaseName }}"
+                --source "${{ parameters.sourceBranch }}"
+
+  # ---------------------------------------------------------------
+  # Stage 2 — Create release branches across all repos
+  # ---------------------------------------------------------------
+  - stage: create_branches
+    displayName: "Create Release Branches"
+    dependsOn: validate
+    condition: and(succeeded('validate'), eq('${{ parameters.dryRun }}', false))
+    jobs:
+      - job: create
+        displayName: "Create release branch in all repos"
+        timeoutInMinutes: 30
+        steps:
+          - checkout: self
+
+          - task: UsePythonVersion@0
+            displayName: "Use Python 3.x"
+            inputs:
+              versionSpec: "3.x"
+
+          - task: Bash@3
+            displayName: "Install Python dependencies"
+            inputs:
+              targetType: inline
+              script: pip install requests pyyaml --quiet
+
+          - task: PythonScript@0
+            displayName: "Create release branches"
+            env:
+              ADO_PAT: $(System.AccessToken)   # Use built-in token; swap for $(PIPELINE-PYTHON-PAT) if needed
+            inputs:
+              scriptSource: filePath
+              scriptPath: $(scriptsPath)/create-release-branches.py
+              arguments: >
+                --config $(reposConfigPath)
+                --release "${{ parameters.releaseName }}"
+                --source "${{ parameters.sourceBranch }}"
+
+          - task: PythonScript@0
+            displayName: "Validate all branches were created"
+            env:
+              ADO_PAT: $(System.AccessToken)
+            inputs:
+              scriptSource: filePath
+              scriptPath: $(scriptsPath)/validate-branches.py
+              arguments: >
+                --config $(reposConfigPath)
+                --release "${{ parameters.releaseName }}"
+
+          - task: PublishBuildArtifacts@1
+            displayName: "Publish release summary"
+            condition: always()
+            inputs:
+              pathToPublish: $(Build.ArtifactStagingDirectory)
+              artifactName: release-summary
+
+  # ---------------------------------------------------------------
+  # Stage 3 — Create PRs from release branch → main (optional)
+  # ---------------------------------------------------------------
+  - stage: create_prs
+    displayName: "Create Pull Requests"
+    dependsOn: create_branches
+    condition: and(succeeded('create_branches'), eq('${{ parameters.createPR }}', true))
+    jobs:
+      - deployment: create_prs_job
+        displayName: "Open PRs in all repos"
+        environment: "release-pr-approval"   # add approvers to this environment in ADO
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: UsePythonVersion@0
+                  inputs:
+                    versionSpec: "3.x"
+
+                - task: Bash@3
+                  displayName: "Install Python dependencies"
+                  inputs:
+                    targetType: inline
+                    script: pip install requests pyyaml --quiet
+
+                - task: PythonScript@0
+                  displayName: "Create PRs release → main"
+                  env:
+                    ADO_PAT: $(System.AccessToken)
+                  inputs:
+                    scriptSource: filePath
+                    scriptPath: $(scriptsPath)/create-release-branches.py
+                    arguments: >
+                      --config $(reposConfigPath)
+                      --release "${{ parameters.releaseName }}"
+                      --source "${{ parameters.sourceBranch }}"
+                      --create-prs

@@ -1,0 +1,22 @@
+# ---------------------------------------------------------------
+# Shared pipeline variables — replace all <PLACEHOLDER> values
+# ---------------------------------------------------------------
+variables:
+  # Application
+  appName: "<YOUR_APP_NAME>"          # e.g. my-service
+  projectName: "<YOUR_APP_NAME>"
+  project: "<YOUR_PROJECT>"           # e.g. MyProject (appended to service connection names)
+
+  # Helm
+  helmfrom: $(Build.SourcesDirectory)/helm
+  helmTemp: $(Build.SourcesDirectory)/helm
+  valuesPath: $(Build.SourcesDirectory)
+
+  # Image
+  pathDockerfile: Dockerfile
+  imageTag: $(Build.BuildNumber)
+  helmChartVersion: $(Build.BuildNumber)
+
+  # SonarQube (optional — remove if not used)
+  sonarProjectKey: "<YOUR_SONAR_PROJECT_KEY>"
+  sonarProjectName: "<YOUR_SONAR_PROJECT_NAME>"

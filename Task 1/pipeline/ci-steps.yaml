@@ -1,0 +1,63 @@
+steps:
+  - checkout: self
+
+
+  # Build Docker image
+  - task: Docker@2
+    displayName: Build Docker image
+    inputs:
+      repository: $(projectName)
+      command: build
+      Dockerfile: $(pathDockerfile)
+      tags: $(Build.BuildNumber)
+      buildContext: $(Build.SourcesDirectory)
+
+  
+  # Save Docker image as tar artifact
+  
+  - task: Docker@2
+    displayName: Save Docker image to tar
+    inputs:
+      repository: $(projectName)
+      command: save
+      arguments: >
+        --output $(Build.ArtifactStagingDirectory)/$(projectName).image.tar
+        $(projectName):$(imageTag)
+      addPipelineData: false
+
+  
+  # Snyk container scan 
+  
+  - task: SnykSecurityScan@1
+    condition: eq(variables['Build.SourceBranch'], 'refs/heads/dev')
+    inputs:
+      serviceConnectionEndpoint: '<YOUR_SNYK_SERVICE_CONNECTION>'
+      testType: container
+      dockerImageName: $(projectName):$(imageTag)
+      dockerfilePath: $(pathDockerfile)
+      severityThreshold: critical
+      failOnIssues: false
+      projectName: $(projectName)
+      organization: '<YOUR_SNYK_ORG_ID>'
+
+  
+  # Package Helm chart and store in staging directory
+  
+  - task: HelmInstaller@1
+    displayName: Install Helm
+    inputs:
+      helmVersionToInstall: latest
+
+  - bash: |
+      echo $(jq -n --arg version "$(helmChartVersion)" '{helmChartVersion: $version}') \
+        > $(Build.ArtifactStagingDirectory)/variables.json
+      cd $(helmfrom)
+      helm package ./$(projectName)
+      mv *.tgz $(Build.ArtifactStagingDirectory)/
+    displayName: Helm package chart
+
+  
+  # Publish build artifacts (image tar + helm chart + variables.json)
+  
+  - publish: $(Build.ArtifactStagingDirectory)
+    artifact: $(projectName)

@@ -1,0 +1,24 @@
+{{- if and .Values.configMap.create (not .Values.configMap.existingName) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "app.configMapName" . }}
+  namespace: {{ include "app.namespace" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+data:
+  {{- $appProps := dict }}
+  {{- range $key, $value := .Values.configMap.applicationProperties }}
+  {{- $_ := set $appProps $key $value }}
+  {{- end }}
+  {{- if .Values.logging.filePath }}
+  {{- $_ := set $appProps "logging.file.path" .Values.logging.filePath }}
+  {{- end }}
+  application.properties: |
+    {{- range $key, $value := $appProps }}
+    {{- $valueStr := printf "%v" $value }}
+    {{- $trimmed := trim $valueStr }}
+    {{- $clean := regexReplaceAll "\\s*\\r?\\n\\s*" $trimmed " " }}
+    {{ $key }}={{ $clean }}
+    {{- end }}
+{{- end }}

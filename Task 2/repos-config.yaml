@@ -1,0 +1,33 @@
+# ---------------------------------------------------------------
+# Repository configuration for release branch automation
+# Replace <PLACEHOLDER> values with your actual ADO org / project
+# and fill in all 15 repo names.
+# ---------------------------------------------------------------
+
+organization: "<YOUR_ADO_ORG>"          # e.g. landmarkgroup
+project: "<YOUR_ADO_PROJECT>"           # e.g. R1-Jumpmind
+adoBaseUrl: "https://dev.azure.com"
+
+# Branch that release is cut from when no per-repo override is set
+defaultSourceBranch: dev
+
+# Branch that PRs will target (used only when createPR: true in pipeline)
+defaultTargetBranch: main
+
+repos:
+  - name: repo-01
+    # sourceBranch: dev      # uncomment to override defaultSourceBranch
+  - name: repo-02
+  - name: repo-03
+  - name: repo-04
+  - name: repo-05
+  - name: repo-06
+  - name: repo-07
+  - name: repo-08
+  - name: repo-09
+  - name: repo-10
+  - name: repo-11
+  - name: repo-12
+  - name: repo-13
+  - name: repo-14
+  - name: repo-15

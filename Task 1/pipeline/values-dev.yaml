@@ -1,0 +1,32 @@
+namespaceOverride: ns-dev
+
+image:
+  repository: "<ACR_LOGIN_SERVER_DEV>/<YOUR_APP_NAME>-dev"
+  tag: ""   # injected at deploy time via --set image.tag
+
+replicaCount: 1
+
+resources:
+  requests:
+    cpu: "250m"
+    memory: "512Mi"
+  limits:
+    cpu: "500m"
+    memory: "1Gi"
+
+env:
+  extra:
+    - name: SPRING_PROFILES_ACTIVE
+      value: dev
+
+secret:
+  existingName: "<YOUR_APP_NAME>-dev-secrets"
+
+persistence:
+  size: 5Gi
+
+keyVault:
+  enabled: true
+  createSecretProviderClass: false
+  secretProviderClassName: "<SECRET_PROVIDER_CLASS_NAME>"   # e.g. app-kv-secret
+  mountPath: /mnt/secrets-store

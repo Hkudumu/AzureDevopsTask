@@ -1,0 +1,219 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "app.deploymentName" . }}
+  namespace: {{ include "app.namespace" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  {{- if .Values.deploymentStrategy }}
+  strategy:
+    {{- toYaml .Values.deploymentStrategy | nindent 4 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "app.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "app.podLabels" . | nindent 8 }}
+      {{- $podAnnotations := dict }}
+      {{- if .Values.podAnnotations }}
+      {{- $podAnnotations = merge $podAnnotations .Values.podAnnotations }}
+      {{- end }}
+      {{- if .Values.keyVault.podIdentitySelector }}
+      {{- $_ := set $podAnnotations "aadpodidbinding" .Values.keyVault.podIdentitySelector }}
+      {{- end }}
+      {{- if .Values.keyVault.useAzureWorkloadIdentity }}
+      {{- $_ := set $podAnnotations "azure.workload.identity/use" "true" }}
+      {{- end }}
+      {{- if gt (len $podAnnotations) 0 }}
+      annotations:
+        {{- toYaml $podAnnotations | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "app.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ include "app.name" . }}
+          image: "{{ .Values.image.repository }}:{{ default .Chart.AppVersion .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- $envValues := dict -}}
+          {{- if kindIs "map" .Values.env }}
+          {{- $envValues = .Values.env }}
+          {{- end }}
+          {{- $jvmEnv := (index $envValues "jvm" | default (list)) -}}
+          {{- $extraEnvRaw := (index $envValues "extra" | default (list)) -}}
+          {{- $extraEnvList := list -}}
+          {{- if kindIs "slice" $extraEnvRaw }}
+          {{- $extraEnvList = $extraEnvRaw }}
+          {{- else if kindIs "map" $extraEnvRaw }}
+          {{- range $name, $value := $extraEnvRaw }}
+          {{- $extraEnvList = append $extraEnvList (dict "name" $name "value" $value) }}
+          {{- end }}
+          {{- end }}
+          {{- $loggingFilePath := default "" .Values.logging.filePath -}}
+          {{- $loggingEnvState := dict "present" false -}}
+          {{- range $env := $extraEnvList }}
+          {{- if and (hasKey $env "name") (eq $env.name "LOGGING_FILE_PATH") }}
+          {{- $_ := set $loggingEnvState "present" true }}
+          {{- end }}
+          {{- end }}
+          {{- $includeLoggingEnv := and $loggingFilePath (not (get $loggingEnvState "present")) -}}
+          {{- if or (gt (len $jvmEnv) 0) (gt (len $extraEnvList) 0) $includeLoggingEnv }}
+          env:
+            {{- range $env := $jvmEnv }}
+            - name: {{ $env.name }}
+              value: {{ $env.value | quote }}
+            {{- end }}
+            {{- range $env := $extraEnvList }}
+            - name: {{ $env.name }}
+              {{- if hasKey $env "valueFrom" }}
+              valueFrom:
+                {{- toYaml $env.valueFrom | nindent 16 }}
+              {{- else if hasKey $env "value" }}
+              value: {{ $env.value | quote }}
+              {{- end }}
+            {{- end }}
+            {{- if $includeLoggingEnv }}
+            - name: LOGGING_FILE_PATH
+              value: {{ $loggingFilePath | quote }}
+            {{- end }}
+          {{- end }}
+          {{- $configMapName := include "app.configMapName" . -}}
+          {{- $secretName := include "app.secretName" . -}}
+          {{- $keyVaultSecretName := "" -}}
+          {{- if and .Values.keyVault.enabled .Values.keyVault.secretObjects.enabled }}
+          {{- $keyVaultSecretName = include "app.keyVaultSecretName" . -}}
+          {{- end }}
+          {{- $extraEnvFrom := (index $envValues "from" | default (list)) -}}
+          {{- if or $configMapName $secretName $keyVaultSecretName (gt (len $extraEnvFrom) 0) }}
+          envFrom:
+            {{- if $configMapName }}
+            - configMapRef:
+                name: {{ $configMapName }}
+            {{- end }}
+            {{- if $secretName }}
+            - secretRef:
+                name: {{ $secretName }}
+            {{- end }}
+            {{- if $keyVaultSecretName }}
+            - secretRef:
+                name: {{ $keyVaultSecretName }}
+            {{- end }}
+            {{- range $source := $extraEnvFrom }}
+            {{- toYaml (list $source) | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.ports.http.containerPort }}
+              protocol: {{ .Values.ports.http.protocol }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.probes.liveness.enabled }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.liveness.path }}
+              port: {{ .Values.probes.liveness.port }}
+            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+          {{- end }}
+          {{- if .Values.probes.readiness.enabled }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readiness.path }}
+              port: {{ .Values.probes.readiness.port }}
+            initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+          {{- end }}
+          {{- if .Values.probes.startup.enabled }}
+          startupProbe:
+            httpGet:
+              path: {{ .Values.probes.startup.path }}
+              port: {{ .Values.probes.startup.port }}
+            initialDelaySeconds: {{ .Values.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+            timeoutSeconds: {{ .Values.probes.startup.timeoutSeconds }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- $persistence := default (dict) .Values.persistence -}}
+          {{- $persistenceEnabled := default false $persistence.enabled -}}
+          {{- $persistenceMountPath := default "/var/app/data" $persistence.mountPath -}}
+          {{- $persistenceSubPath := default "" $persistence.subPath -}}
+          {{- $persistenceReadOnly := default false $persistence.readOnly -}}
+          {{- $persistenceVolumeName := include "app.persistenceVolumeName" . -}}
+          {{- $hasKeyVaultMount := and .Values.keyVault.enabled .Values.keyVault.mountPath }}
+          {{- if or $hasKeyVaultMount $persistenceEnabled (gt (len .Values.volumeMounts) 0) }}
+          volumeMounts:
+            {{- if $hasKeyVaultMount }}
+            - name: {{ include "app.keyVaultVolumeName" . }}
+              mountPath: {{ .Values.keyVault.mountPath }}
+              readOnly: true
+            {{- end }}
+            {{- if $persistenceEnabled }}
+            - name: {{ $persistenceVolumeName }}
+              mountPath: {{ $persistenceMountPath }}
+              {{- if $persistenceSubPath }}
+              subPath: {{ $persistenceSubPath }}
+              {{- end }}
+              {{- if $persistenceReadOnly }}
+              readOnly: true
+              {{- end }}
+            {{- end }}
+            {{- range .Values.volumeMounts }}
+            {{- toYaml (list .) | nindent 12 }}
+            {{- end }}
+          {{- end }}
+      {{- $hasKeyVaultVolume := and .Values.keyVault.enabled .Values.keyVault.mountPath }}
+      {{- if or $hasKeyVaultVolume $persistenceEnabled (gt (len .Values.volumes) 0) }}
+      volumes:
+        {{- if $hasKeyVaultVolume }}
+        - name: {{ include "app.keyVaultVolumeName" . }}
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: {{ include "app.keyVaultSecretProviderClassName" . }}
+        {{- end }}
+        {{- if $persistenceEnabled }}
+        - name: {{ $persistenceVolumeName }}
+          persistentVolumeClaim:
+            claimName: {{ include "app.persistenceClaimName" . }}
+        {{- end }}
+        {{- range .Values.volumes }}
+        {{- toYaml (list .) | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
